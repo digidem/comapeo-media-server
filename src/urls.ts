@@ -1,14 +1,10 @@
 // Runs in browsers and React Native: no Node imports.
+import type { BlobId } from './types.ts'
 
 export type BlobUrlParams = {
 	serverOrigin: string
 	projectId: string
-	blobId: {
-		driveId: string
-		type: 'photo' | 'audio' | 'video'
-		variant: 'original' | 'preview' | 'thumbnail'
-		name: string
-	}
+	blobId: BlobId
 }
 
 export function getBlobUrl({

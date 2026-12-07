@@ -1,13 +1,5 @@
-import { isCustomError, isErrorWithCode } from 'custom-error-creator'
+import { isCustomError } from 'custom-error-creator'
 import { json } from 'itty-router'
-
-export function getErrorCode(err: unknown): string | undefined {
-	return isErrorWithCode(err) ? err.code : undefined
-}
-
-export function getErrorMessage(err: unknown): string {
-	return err instanceof Error ? err.message : String(err)
-}
 
 /**
  * A `{ status, code, message }` JSON response for anything thrown by a route.

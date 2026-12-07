@@ -1,5 +1,5 @@
 import { once } from 'node:events'
-import http from 'node:http'
+import http, { type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
 import { createAdapter } from '@comapeo/node-server'
@@ -31,9 +31,34 @@ export function createServer(options: MediaServerOptions) {
 		throw new TypeError('onError must be a function')
 	}
 
-	const router = RootRouter(options)
+	const onError: MediaServerOptions['onError'] = (err, request) => {
+		try {
+			options.onError?.(err, request)
+		} catch {
+			// A failing error handler must not replace or break off the response
+		}
+	}
+	const router = RootRouter({ ...options, onError })
 	const fetch = (request: Request): Promise<Response> => router.fetch(request)
-	const httpServer = http.createServer(createAdapter(fetch))
+
+	// The adapter reports what goes wrong once a response has started, by the
+	// Node request. One it rejected itself never became a `Request`.
+	const requests = new WeakMap<IncomingMessage, Request>()
+	const httpServer = http.createServer(
+		createAdapter<IncomingMessage>(
+			(request, req) => {
+				requests.set(req, request)
+				return fetch(request)
+			},
+			{
+				getContext: (req) => req,
+				onError(err, req) {
+					const request = requests.get(req)
+					if (request) onError(err, request)
+				},
+			},
+		),
+	)
 
 	let listening: Promise<ListenResult> | undefined
 	let closing: Promise<void> | undefined

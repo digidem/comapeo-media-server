@@ -1,7 +1,7 @@
+import { isErrorWithCode } from 'custom-error-creator'
 import type { IRequestStrict } from 'itty-router'
 
 import { RenderFailed } from '../errors.ts'
-import { getErrorCode, getErrorMessage } from '../lib/error-response.ts'
 import { nearestStoredVariant, parseIconSize } from '../lib/icon-size.ts'
 import { renderPng } from '../lib/render.ts'
 import {
@@ -43,12 +43,9 @@ export function iconHandler({ getIcon }: Pick<MediaServerOptions, 'getIcon'>) {
 			getIcon(projectPublicId, iconDocId, query)
 
 		const svg = await fetchIcon({ mimeType: 'image/svg+xml' }).catch((err) => {
-			if (
-				ext === 'png' &&
-				getErrorCode(err) === 'NO_VARIANTS_FOR_MIME_TYPE_ERROR'
-			) {
-				return null
-			}
+			const noSvg =
+				isErrorWithCode(err) && err.code === 'NO_VARIANTS_FOR_MIME_TYPE_ERROR'
+			if (ext === 'png' && noSvg) return null
 			throw err
 		})
 
@@ -59,25 +56,29 @@ export function iconHandler({ getIcon }: Pick<MediaServerOptions, 'getIcon'>) {
 				mimeType: 'image/png',
 				...nearestStoredVariant(size),
 			})
-			return storedIconResponse(request, png)
+			return storedIconResponse(request, png, 'image/png')
 		}
-		if (ext === 'svg') return storedIconResponse(request, svg)
+		if (ext === 'svg') return storedIconResponse(request, svg, 'image/svg+xml')
 
 		const etag = `"${svg.blobVersionId}-${size.width}"`
 		const cached = notModified(request, etag)
 		if (cached) return cached
 		const png = await renderPng(svg.blob, size.width).catch((err) => {
-			throw new RenderFailed(getErrorMessage(err), { cause: err })
+			throw new RenderFailed(undefined, { cause: err })
 		})
 		return iconResponse(request, png, etag, 'image/png')
 	}
 }
 
-function storedIconResponse(request: Request, icon: IconVariantResult) {
+function storedIconResponse(
+	request: Request,
+	icon: IconVariantResult,
+	contentType: string,
+) {
 	const etag = `"${icon.blobVersionId}"`
 	return (
 		notModified(request, etag) ??
-		iconResponse(request, icon.blob, etag, icon.mimeType)
+		iconResponse(request, icon.blob, etag, contentType)
 	)
 }
 

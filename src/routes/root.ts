@@ -14,18 +14,10 @@ const { preflight } = cors({
 	allowHeaders: ['Range', 'If-None-Match'],
 })
 
-// itty-router's corsify clones the response, which breaks abort propagation
-// on streamed blob bodies.
-function corsify(response: Response): Response {
-	if (response.headers.has('access-control-allow-origin')) return response
-	const headers = new Headers(response.headers)
-	headers.set('access-control-allow-origin', '*')
-	headers.set('access-control-expose-headers', EXPOSE_HEADERS)
-	return new Response(response.body, {
-		status: response.status,
-		statusText: response.statusText,
-		headers,
-	})
+// itty-router's corsify does not expose headers on the actual response
+function corsify(response: Response) {
+	response.headers.set('access-control-allow-origin', '*')
+	response.headers.set('access-control-expose-headers', EXPOSE_HEADERS)
 }
 
 export function RootRouter(options: MediaServerOptions) {
@@ -36,13 +28,7 @@ export function RootRouter(options: MediaServerOptions) {
 		before: [preflight],
 		catch: (err, request) => {
 			const response = errorResponse(err)
-			if (response.status >= 500) {
-				try {
-					options.onError?.(err, request)
-				} catch {
-					// A failing error handler must not replace the error response
-				}
-			}
+			if (response.status >= 500) options.onError?.(err, request)
 			return response
 		},
 		finally: [(response) => response ?? errorResponse(new NotFound()), corsify],

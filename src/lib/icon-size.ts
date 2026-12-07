@@ -5,9 +5,9 @@ export type SizeAlias = keyof typeof SIZE_ALIASES
 
 type Density = 1 | 1.5 | 2 | 3 | 4
 
+// With the 4x maximum density, these bound the rendered width at 512px
 const MIN_DP = 8
 const MAX_DP = 128
-const MAX_WIDTH = 512
 
 export type IconSize = {
 	/** Density-independent pixels */
@@ -40,13 +40,7 @@ export function parseIconSize(input: string): IconSize {
 			`Icon size must be between ${MIN_DP} and ${MAX_DP}, got ${dp}`,
 		)
 	}
-	const width = Math.round(dp * density)
-	if (width > MAX_WIDTH) {
-		throw new InvalidIconSize(
-			`Rendered icon width must not exceed ${MAX_WIDTH}px, got ${width}px`,
-		)
-	}
-	return { dp, density, width }
+	return { dp, density, width: Math.round(dp * density) }
 }
 
 /**
