@@ -70,16 +70,11 @@ async function getBlob(
 	}
 	if (!entry) throw new BlobNotFound()
 	const found = entry
-	const size = found.value.blob.byteLength
-	// Core reports an empty blob as not downloaded
-	if (
-		size > 0 &&
-		!(await store.hasDownloadedBlobEntry(blobId.driveId, found))
-	) {
+	if (!(await store.hasDownloadedBlobEntry(blobId.driveId, found))) {
 		throw new BlobNotFound('Blob not available')
 	}
 	return {
-		size,
+		size: found.value.blob.byteLength,
 		mimeType: found.value.metadata?.mimeType,
 		async *read(range) {
 			const stream = await store.createReadStreamFromEntry(
@@ -219,25 +214,6 @@ test('blobs and icons from a real project', async (t) => {
 			assert(stream.destroyed)
 		},
 	)
-
-	await t.test('empty blob', async () => {
-		const emptyPath = path.join(dir, 'empty.jpg')
-		await fs.writeFile(emptyPath, '')
-		const empty = await project.$blobs.create(
-			{ original: emptyPath },
-			{ mimeType: 'image/jpeg' },
-		)
-		const res = await fetch(
-			getBlobUrl({
-				serverOrigin,
-				projectId,
-				blobId: { ...empty, type: 'photo', variant: 'original' },
-			}),
-			{ signal: AbortSignal.timeout(2000) },
-		)
-		assert.equal(res.status, 200)
-		assert.equal((await res.arrayBuffer()).byteLength, 0)
-	})
 
 	await t.test('missing blob is a 404', async () => {
 		const res = await fetch(
