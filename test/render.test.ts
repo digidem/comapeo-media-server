@@ -25,7 +25,6 @@ test('default icons render like the committed macOS renders', async () => {
 		getIcon: async () => ({
 			blob: svg,
 			blobVersionId: 'v/0',
-			mimeType: 'image/svg+xml',
 		}),
 	})
 	const mismatches: string[] = []

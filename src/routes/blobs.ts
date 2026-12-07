@@ -22,10 +22,13 @@ const SUPPORTED_BLOB_VARIANTS = {
 export const withBlobParams = withParams({
 	projectPublicId: Z_BASE_32_32_BYTES,
 	driveId: HEX_32_BYTES,
-	// Core joins the name into a drive path, so `/` or a dot segment would
-	// reach blobs of another type or variant.
-	name: /^(?!\.\.?$)[^/]+$/,
+	// Core joins the name into a drive path, where `\` separates segments as
+	// `/` does, so either would reach blobs of another type or variant.
+	name: /^[^/\\]+$/,
 })
+
+// Core writes a blob once, under a random name, and never changes it
+const CACHE_CONTROL = 'max-age=31536000, immutable'
 
 type BlobRequest = IRequestStrict & {
 	params: {
@@ -49,6 +52,7 @@ export function blobHandler({ getBlob }: Pick<MediaServerOptions, 'getBlob'>) {
 		const blob = await getBlob(projectPublicId, blobId)
 		const headers = new Headers({
 			'Accept-Ranges': 'bytes',
+			'Cache-Control': CACHE_CONTROL,
 			'Content-Length': String(blob.size),
 		})
 		if (blob.size === 0) {

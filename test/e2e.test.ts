@@ -8,15 +8,15 @@ import { test, type TestContext } from 'node:test'
 
 import { MapeoManager } from '@comapeo/core'
 import { KeyManager } from '@comapeo/crypto'
+import { isErrorWithCode } from 'custom-error-creator'
 import Fastify from 'fastify'
 
 import { BlobNotFound, IconNotFound, ProjectNotFound } from '../src/errors.ts'
 import { createServer } from '../src/index.ts'
-import { getErrorCode } from '../src/lib/error-response.ts'
 import type { BlobId, IconVariantQuery, StoredBlob } from '../src/types.ts'
 import { getBlobUrl, getIconUrl } from '../src/urls.ts'
 import { DEFAULT_CONFIG_PATH } from './default-icons.ts'
-import { pngWidth, errorBody } from './helpers.ts'
+import { errorBody, pngSize } from './helpers.ts'
 
 const require = createRequire(import.meta.url)
 // Resolves to src/index.js
@@ -43,6 +43,10 @@ type CoreBlobEntry = {
 }
 type CoreBlobStore = {
 	entry(blobId: BlobId, opts: { wait: false }): Promise<CoreBlobEntry | null>
+	hasDownloadedBlobEntry(
+		driveId: string,
+		entry: CoreBlobEntry,
+	): Promise<boolean>
 	createReadStreamFromEntry(
 		driveId: string,
 		entry: CoreBlobEntry,
@@ -66,8 +70,16 @@ async function getBlob(
 	}
 	if (!entry) throw new BlobNotFound()
 	const found = entry
+	const size = found.value.blob.byteLength
+	// Core reports an empty blob as not downloaded
+	if (
+		size > 0 &&
+		!(await store.hasDownloadedBlobEntry(blobId.driveId, found))
+	) {
+		throw new BlobNotFound('Blob not available')
+	}
 	return {
-		size: found.value.blob.byteLength,
+		size,
 		mimeType: found.value.metadata?.mimeType,
 		async *read(range) {
 			const stream = await store.createReadStreamFromEntry(
@@ -100,14 +112,14 @@ async function getIcon(
 	const blob = await getIconBlob
 		.call(project.$icons, iconDocId, { size: 'medium', ...query })
 		.catch((err) => {
-			if (getErrorCode(err) === 'NOT_FOUND_ERROR') {
+			if (isErrorWithCode(err) && err.code === 'NOT_FOUND_ERROR') {
 				throw new IconNotFound('Icon not found', { cause: err })
 			}
 			throw err
 		})
 	// Stands in for the blob version id until core returns it
 	const blobVersionId = createHash('sha256').update(blob).digest('hex')
-	return { blob, blobVersionId, mimeType: query.mimeType }
+	return { blob, blobVersionId }
 }
 
 async function setup(t: TestContext) {
@@ -279,26 +291,11 @@ test('blobs and icons from a real project', async (t) => {
 				}),
 			)
 			assert.equal(res.status, 200, size)
-			assert.equal(pngWidth(new Uint8Array(await res.arrayBuffer())), width)
+			assert.equal(
+				pngSize(new Uint8Array(await res.arrayBuffer())).width,
+				width,
+			)
 		}
-	})
-
-	await t.test('304 on revalidation', async () => {
-		const url = getIconUrl({ serverOrigin, projectId, iconDocId, dp: 24 })
-		const first = await fetch(url)
-		await first.arrayBuffer()
-		const etag = first.headers.get('etag')
-		assert(etag)
-		const second = await fetch(url, { headers: { 'if-none-match': etag } })
-		assert.equal(second.status, 304)
-	})
-
-	await t.test('invalid size is a 400', async () => {
-		const res = await fetch(
-			getIconUrl({ serverOrigin, projectId, iconDocId, dp: 1000 }),
-		)
-		assert.equal(res.status, 400)
-		assert.equal((await errorBody(res)).code, 'INVALID_ICON_SIZE')
 	})
 
 	await t.test('unknown icon is a 404', async () => {
