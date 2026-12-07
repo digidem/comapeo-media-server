@@ -19,7 +19,7 @@
 - Errors are custom-error-creator classes in `src/errors.ts`. Routes throw them, and `src/routes/root.ts` turns anything thrown into a `{ status, code, message }` response: an error with a 4xx or 5xx `status` and a `code` is passed through, and anything else is a generic 500 so host details stay out of responses.
 - Route params arrive after the WHATWG URL parser has removed dot segments and before percent-decoding, which `withParams` does. Validate the decoded value.
 - Test behaviour through `server.fetch()`, or over HTTP with `listen()` when the connection matters (aborts, close, sockets). Each behaviour has one test, in the file for its route; `test/helpers.ts` has the host stubs.
-- The README documents the routes, options and error codes. Update it with any change to them.
+- The README documents the routes, options and error codes, and [docs/differences-from-core.md](./docs/differences-from-core.md) lists what differs from core's own blob and icon plugins. Update both with any change to a response.
 - Every change that users of the package would notice gets a changeset (`npx changeset`). Leave `changeset version` to the release workflow.
 - Commit and pull request titles follow Conventional Commits, with `!` for breaking changes.
 
